@@ -494,6 +494,12 @@
   .debug-dock.collapsed .role-tabs{ display: none; }
   body.dock-collapsed .app{ padding-bottom: 96px; }
 
+  /* 投票面板 */
+  .step-card.vote{ border-color: var(--accent-border); }
+  .vote-progress{ margin-top: 8px; font-size: 11.5px; color: var(--muted); text-align: right; }
+  .target-chip.abstain{ border-style: dashed; color: var(--muted); }
+  .target-chip.abstain.selected{ background: var(--muted); border-color: var(--muted); color: #fff; }
+
   /* ========== 行动面板 ========== */
   .step-card{
     border: 1px solid var(--border);
@@ -689,7 +695,7 @@
           <li>感染在夜晚结算时生效，当夜被感染者当晚仍保留技能。</li>
           <li>被感染者当夜起失去原技能，转入生化阵营，但不知晓生化核心。</li>
           <li>博士免疫感染；疫苗只能治愈“此前”的感染，对生化核心无效。</li>
-          <li>母体白天可自爆，与 1 人同归于尽；白天投票放逐 1 人，可弃票。</li>
+          <li>母体白天可自爆，与 1 人同归于尽；白天每位存活玩家各自投票，全部提交后 5 秒公布，平票或全员弃票则无人出局。</li>
           <li>生化胜：博士与船长均出局，或除博士外好人全被感染；好人胜：生化成员全部出局。</li>
         </ul>
       </details>
@@ -1245,9 +1251,10 @@ function renderRoleTabs(){
     const role = roleMeta(p.role);
     const active = p.id === currentPlayerId ? 'active' : '';
     const factionClass = role.faction === 'bio' ? 'bio-tab' : '';
+    const voted = voteState && voteState.ballots.hasOwnProperty(p.id) ? ' ✓' : '';
     return `
       <button class="role-tab ${factionClass} ${active}" data-player-id="${p.id}">
-        <span class="dot"></span>${p.name} · ${role.name}
+        <span class="dot"></span>${p.name} · ${role.name}${voted}
       </button>
     `;
   }).join('');
@@ -1256,6 +1263,7 @@ function renderRoleTabs(){
     btn.addEventListener('click', () => {
       currentPlayerId = Number(btn.dataset.playerId);
       selectedPlayerId = null;
+      voteSel = undefined;
       // 注意：不写入日志（删除切换视角的日志）
       renderAll();
     });
@@ -1294,6 +1302,8 @@ let stepIndex = 0;       // 当前步骤下标
 let pickSel = [];        // 当前步骤已选目标
 let nightInfects = [];   // 当夜已锁定、待结算的感染目标
 let revealResult = null; // 查验结果弹窗（仅行动者与上帝可见）
+let voteState = null;    // 投票状态：{ voters, ballots, counting, countdown, timer }
+let voteSel = undefined; // 当前视角的投票选择（0 = 弃票）
 let over = false;
 let winner = null;
 let endReason = '';
@@ -1320,6 +1330,7 @@ function currentStep(){
 function canActNow(){
   const step = currentStep();
   if(!step) return false;
+  if(step.kind === 'vote') return false;
   if(isGodView()) return true;
   return step.actorId === currentPlayerId;
 }
@@ -1481,16 +1492,10 @@ function buildDayQueue(){
   }
 
   q.push({
-    key: 'vote', kind: 'target', count: 1, optional: true,
+    key: 'vote', kind: 'vote',
     title: '投票放逐',
-    desc: '选择 1 名玩家放逐出局；弃票则无人出局。',
-    wait: '投票放逐正在进行，等待公布结果……',
-    filter: p => p.alive,
-    apply: ids => {
-      const t = byId(ids[0]);
-      t.alive = false;
-      addLog(`【放逐】${t.name} 被投票放逐，身份：${roleLabel(t.role)}。`, 'danger');
-    },
+    desc: '每位存活玩家在自己的视角投票并提交；全部提交后 5 秒公布结果。',
+    wait: '投票放逐正在进行……',
   });
 
   return q;
@@ -1522,7 +1527,30 @@ function enterStep(){
   if(step && step.kind === 'appoint'){
     pickSel = players.filter(p => p.role === 'apprentice' && p.alive).map(p => p.id);
   }
+  if(step && step.kind === 'vote'){
+    openVote();
+  } else {
+    clearVote();
+  }
   renderAll();
+}
+
+function openVote(){
+  voteState = {
+    voters: alivePlayers().map(p => p.id),
+    ballots: {},
+    counting: false,
+    countdown: 5,
+    timer: null,
+  };
+  voteSel = undefined;
+  addLog('【投票】投票开启：请每位存活玩家在自己的视角选择并提交。', 'sys');
+}
+
+function clearVote(){
+  if(voteState && voteState.timer) clearInterval(voteState.timer);
+  voteState = null;
+  voteSel = undefined;
 }
 
 function nextStep(){
@@ -1642,6 +1670,7 @@ function dealRoles(){
 }
 
 function resetGame(){
+  clearVote();
   players = dealRoles();
   logs = [];
   over = false;
@@ -1689,6 +1718,12 @@ function renderActionPanel(){
   }
 
   if(hint) hint.textContent = `步骤 ${stepIndex + 1} / ${queue.length}`;
+
+  // 投票步骤：每位存活玩家在自己的视角各提交一票
+  if(step.kind === 'vote'){
+    renderVotePanel(box, hint);
+    return;
+  }
 
   // 行动面板绑定视角：只有行动者（或上帝视角）能操作本步
   if(!canActNow()){
@@ -1750,6 +1785,174 @@ function renderActionPanel(){
   if(skipBtn) skipBtn.addEventListener('click', skipStep);
   const restartBtn = $('#btnRestart');
   if(restartBtn) restartBtn.addEventListener('click', resetGame);
+}
+
+/* ---------- 投票面板 ---------- */
+function renderVotePanel(box, hint){
+  const me = currentPlayer();
+  const total = voteState ? voteState.voters.length : 0;
+  const submitted = voteState
+    ? voteState.voters.filter(id => voteState.ballots.hasOwnProperty(id)).length
+    : 0;
+
+  if(hint) hint.textContent = `投票 ${submitted} / ${total}`;
+
+  // 全部提交后：5 秒倒计时，所有视角都看得到
+  if(voteState && voteState.counting){
+    box.innerHTML = `
+      <div class="step-card vote">
+        <div class="step-title">投票放逐</div>
+        <div class="step-desc">所有存活玩家已提交，${voteState.countdown} 秒后公布结果……</div>
+        <div class="vote-progress">已提交 ${total} / ${total}</div>
+      </div>`;
+    return;
+  }
+
+  // 上帝视角只能看进度，代投请切到对应玩家
+  if(isGodView()){
+    box.innerHTML = `
+      <div class="step-card vote">
+        <div class="step-title">投票放逐</div>
+        <div class="step-desc">请切换到每位存活玩家的视角，各自选择并提交投票。</div>
+        <div class="vote-progress">已提交 ${submitted} / ${total}</div>
+      </div>`;
+    return;
+  }
+
+  if(!me || !me.alive){
+    box.innerHTML = `
+      <div class="step-card waiting">
+        <div class="step-title">等待中</div>
+        <div class="step-desc">你已出局，本局没有投票权。</div>
+      </div>`;
+    return;
+  }
+
+  // 已提交：不可更改，只看进度
+  if(voteState && voteState.ballots.hasOwnProperty(me.id)){
+    const mine = voteState.ballots[me.id];
+    const mineText = mine === null ? '弃票' : (byId(mine) || { name: '未知' }).name;
+    box.innerHTML = `
+      <div class="step-card vote">
+        <div class="step-title">投票放逐</div>
+        <div class="step-desc">你已提交：${mineText}，等待其他玩家……</div>
+        <div class="vote-progress">已提交 ${submitted} / ${total}</div>
+      </div>`;
+    return;
+  }
+
+  // 未提交：选择 1 人或弃票后提交
+  const targets = alivePlayers();
+  const selectedName = voteSel === 0 ? '弃票' : (voteSel ? (byId(voteSel) || { name: '未知' }).name : '');
+
+  box.innerHTML = `
+    <div class="step-card vote">
+      <div class="step-title">投票放逐</div>
+      <div class="step-desc">选择 1 名玩家放逐出局，或选择弃票；提交后不可更改。</div>
+      <div class="target-list">
+        ${targets.map(p => `
+          <button class="target-chip ${voteSel === p.id ? 'selected' : ''}" data-vote="${p.id}">${p.name}</button>
+        `).join('')}
+        <button class="target-chip abstain ${voteSel === 0 ? 'selected' : ''}" data-vote="0">弃票</button>
+      </div>
+      <div class="btn-row">
+        <button class="action-btn primary" data-vote-submit="1" ${voteSel === undefined ? 'disabled' : ''}>
+          ${voteSel === undefined ? '提交投票' : '提交投票：' + selectedName}
+        </button>
+      </div>
+    </div>
+    <div class="vote-progress">已提交 ${submitted} / ${total}</div>`;
+
+  $$('[data-vote]', box).forEach(btn => {
+    btn.addEventListener('click', () => {
+      voteSel = Number(btn.dataset.vote);
+      renderAll();
+    });
+  });
+  const submitBtn = $('[data-vote-submit]', box);
+  if(submitBtn) submitBtn.addEventListener('click', () => {
+    submitVote(voteSel === 0 ? null : voteSel);
+  });
+}
+
+function submitVote(targetId){
+  const me = currentPlayer();
+  if(!voteState || isGodView() || !me || !me.alive) return;
+  if(voteState.ballots.hasOwnProperty(me.id)) return;
+  if(targetId !== null && !byId(targetId)) return;
+
+  voteState.ballots[me.id] = targetId;
+  voteSel = undefined;
+  // 提交过程只公开"已提交"，不公开投给谁（5 秒后统一公布）
+  addLog(`【投票】${me.name} 已提交投票。`, 'sys');
+
+  if(voteState.voters.every(id => voteState.ballots.hasOwnProperty(id))){
+    startVoteCountdown();
+  } else {
+    renderAll();
+  }
+}
+
+function startVoteCountdown(){
+  voteState.counting = true;
+  voteState.countdown = 5;
+  addLog('【投票】全部提交完毕，5 秒后公布结果……', 'sys');
+  renderAll();
+  voteState.timer = setInterval(() => {
+    if(!voteState){ return; }
+    voteState.countdown--;
+    if(voteState.countdown <= 0){
+      revealVote();
+    } else {
+      renderAll();
+    }
+  }, 1000);
+}
+
+function revealVote(){
+  if(!voteState) return;
+  if(voteState.timer) clearInterval(voteState.timer);
+
+  const tally = {};
+  voteState.voters.forEach(id => {
+    const target = voteState.ballots[id];
+    if(target === null || target === undefined) return;
+    tally[target] = (tally[target] || 0) + 1;
+  });
+
+  let max = 0;
+  let top = [];
+  Object.keys(tally).forEach(key => {
+    const n = tally[key];
+    if(n > max){
+      max = n;
+      top = [Number(key)];
+    } else if(n === max){
+      top.push(Number(key));
+    }
+  });
+
+  const detail = Object.keys(tally)
+    .map(key => `${byId(Number(key)).name} ${tally[key]} 票`)
+    .join('、');
+
+  if(!top.length){
+    addLog('【投票】全员弃票，无人出局。', 'warn');
+  } else if(top.length > 1){
+    addLog(`【投票】${detail}；平票（${top.map(id => byId(id).name).join('、')}），无人出局。`, 'warn');
+  } else {
+    const t = byId(top[0]);
+    t.alive = false;
+    addLog(`【投票】${detail}。${t.name} 被放逐，身份：${roleLabel(t.role)}。`, 'danger');
+  }
+
+  voteState = null;
+  const ended = checkWin();
+  if(ended){
+    renderAll();
+    return;
+  }
+  nextStep();
 }
 
 /* ============================================================
