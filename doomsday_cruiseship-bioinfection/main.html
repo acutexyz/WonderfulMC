@@ -573,6 +573,54 @@
   .modal-result.bad{ color: var(--danger); }
   .modal .action-btn{ width: 100%; margin-top: 18px; }
 
+  /* ========== 放逐出局弹窗 ========== */
+  .exile-mask{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15,23,42,.55);
+    z-index: 220;
+    animation: exileFade .25s ease-out;
+  }
+  .exile-card{
+    width: min(300px, 100%);
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 26px 22px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(15,23,42,.35);
+    animation: exilePop .45s cubic-bezier(.2,.9,.3,1.2);
+  }
+  .exile-card.mine{
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220,38,38,.15), 0 24px 60px rgba(220,38,38,.3);
+    animation: exilePop .45s cubic-bezier(.2,.9,.3,1.2), exileShake .5s .35s;
+  }
+  .exile-icon{ font-size: 40px; line-height: 1; }
+  .exile-title{ font-size: 22px; font-weight: 800; margin-top: 12px; color: var(--text); }
+  .exile-card.mine .exile-title{ color: var(--danger); }
+  .exile-desc{ font-size: 12.5px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  @keyframes exileFade{ from{ opacity: 0; } to{ opacity: 1; } }
+  @keyframes exilePop{
+    0%{ transform: scale(.8); opacity: 0; }
+    60%{ transform: scale(1.04); opacity: 1; }
+    100%{ transform: scale(1); }
+  }
+  @keyframes exileShake{
+    0%, 100%{ transform: translateX(0); }
+    20%{ transform: translateX(-7px); }
+    40%{ transform: translateX(6px); }
+    60%{ transform: translateX(-4px); }
+    80%{ transform: translateX(2px); }
+  }
+
   .player.pickable{ border-color: var(--accent-border); }
   .player.picked{ outline: 2px solid var(--ok); outline-offset: 2px; }
 
@@ -710,6 +758,15 @@
     <div class="modal-target" id="modalTarget"></div>
     <div class="modal-result" id="modalResult"></div>
     <button class="action-btn primary" id="modalOk">确认</button>
+  </div>
+</div>
+
+<!-- 放逐出局弹窗：5 秒自动消失，点击可提前关闭 -->
+<div class="exile-mask" id="exileMask" hidden>
+  <div class="exile-card" id="exileCard">
+    <div class="exile-icon" id="exileIcon">💀</div>
+    <div class="exile-title" id="exileTitle"></div>
+    <div class="exile-desc" id="exileDesc"></div>
   </div>
 </div>
 
@@ -1671,6 +1728,8 @@ function dealRoles(){
 
 function resetGame(){
   clearVote();
+  if(exileNotice && exileNotice.timer) clearTimeout(exileNotice.timer);
+  exileNotice = null;
   players = dealRoles();
   logs = [];
   over = false;
@@ -1944,6 +2003,7 @@ function revealVote(){
     const t = byId(top[0]);
     t.alive = false;
     addLog(`【投票】${detail}。${t.name} 被放逐，身份：${roleLabel(t.role)}。`, 'danger');
+    showExileNotice(t.id);
   }
 
   voteState = null;
@@ -1976,6 +2036,51 @@ function renderRevealModal(){
   }
 }
 
+/* ---------- 放逐出局弹窗（5 秒后自动消失） ---------- */
+let exileNotice = null; // { playerId, timer }
+
+function showExileNotice(playerId){
+  if(exileNotice && exileNotice.timer) clearTimeout(exileNotice.timer);
+  exileNotice = { playerId: playerId, timer: null };
+  exileNotice.timer = setTimeout(function(){ dismissExileNotice(); }, 5000);
+  renderAll();
+}
+
+function dismissExileNotice(){
+  if(exileNotice && exileNotice.timer) clearTimeout(exileNotice.timer);
+  exileNotice = null;
+  renderAll();
+}
+
+function renderExileNotice(){
+  const mask = $('#exileMask');
+  const card = $('#exileCard');
+  const icon = $('#exileIcon');
+  const title = $('#exileTitle');
+  const desc = $('#exileDesc');
+  if(!mask || !card || !title) return;
+
+  const p = exileNotice ? byId(exileNotice.playerId) : null;
+  if(!p){
+    mask.hidden = true;
+    return;
+  }
+
+  const mine = !isGodView() && currentPlayerId === p.id;
+  mask.hidden = false;
+  if(mine){
+    card.classList.add('mine');
+    if(icon) icon.textContent = '💀';
+    title.textContent = '你已出局';
+    if(desc) desc.textContent = '你被投票放逐，本局无法再行动、发言或投票。';
+  } else {
+    card.classList.remove('mine');
+    if(icon) icon.textContent = '⚖️';
+    title.textContent = `${p.name} 已出局`;
+    if(desc) desc.textContent = '投票放逐结果已公布。';
+  }
+}
+
 function renderAll(){
   renderIdentityCard();
   renderPlayerList();
@@ -1985,6 +2090,7 @@ function renderAll(){
   renderActionPanel();
   renderFeed();
   renderRevealModal();
+  renderExileNotice();
 }
 
 function init(){
@@ -1992,8 +2098,10 @@ function init(){
   const chatInput = $('#chatText');
   const modalOk = $('#modalOk');
   const dockToggle = $('#dockToggle');
+  const exileMask = $('#exileMask');
   if(modalOk) modalOk.addEventListener('click', closeReveal);
   if(dockToggle) dockToggle.addEventListener('click', toggleDock);
+  if(exileMask) exileMask.addEventListener('click', dismissExileNotice);
   if(sendBtn) sendBtn.addEventListener('click', sendChat);
   if(chatInput){
     chatInput.addEventListener('keydown', e => {
