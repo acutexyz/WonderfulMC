@@ -621,6 +621,50 @@
     80%{ transform: translateX(2px); }
   }
 
+  /* ========== 阶段提示弹窗：夜晚 / 天亮 ========== */
+  .phase-mask{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15,23,42,.45);
+    z-index: 210;
+    animation: exileFade .25s ease-out;
+  }
+  .phase-card{
+    width: min(280px, 100%);
+    border-radius: 20px;
+    padding: 28px 22px;
+    text-align: center;
+    border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(15,23,42,.35);
+    animation: exilePop .5s cubic-bezier(.2,.9,.3,1.2);
+  }
+  .phase-icon{ font-size: 44px; line-height: 1; animation: phaseFloat 2.6s ease-in-out infinite; }
+  .phase-title{ font-size: 24px; font-weight: 800; margin-top: 10px; letter-spacing: 1px; }
+  .phase-desc{ font-size: 12.5px; margin-top: 8px; line-height: 1.7; }
+  .phase-card.night{
+    background: linear-gradient(160deg, #1e293b, #0f172a);
+    border-color: #334155;
+  }
+  .phase-card.night .phase-title{ color: #f8fafc; }
+  .phase-card.night .phase-desc{ color: #94a3b8; }
+  .phase-card.dawn{
+    background: linear-gradient(160deg, #fff7ed, #ffffff);
+    border-color: #fed7aa;
+  }
+  .phase-card.dawn .phase-title{ color: #b45309; }
+  .phase-card.dawn .phase-desc{ color: var(--muted); }
+  @keyframes phaseFloat{
+    0%, 100%{ transform: translateY(0) scale(1); }
+    50%{ transform: translateY(-5px) scale(1.05); }
+  }
+
   .player.pickable{ border-color: var(--accent-border); }
   .player.picked{ outline: 2px solid var(--ok); outline-offset: 2px; }
 
@@ -767,6 +811,15 @@
     <div class="exile-icon" id="exileIcon">💀</div>
     <div class="exile-title" id="exileTitle"></div>
     <div class="exile-desc" id="exileDesc"></div>
+  </div>
+</div>
+
+<!-- 阶段提示弹窗：夜晚降临 / 天亮 -->
+<div class="phase-mask" id="phaseMask" hidden>
+  <div class="phase-card" id="phaseCard">
+    <div class="phase-icon" id="phaseIcon">🌙</div>
+    <div class="phase-title" id="phaseTitle"></div>
+    <div class="phase-desc" id="phaseDesc"></div>
   </div>
 </div>
 
@@ -1576,6 +1629,22 @@ function startPhase(nextPhaseName){
   nightInfects = [];
   addLog(nextPhaseName === 'night' ? `—— 第 ${nightNumber} 夜 ——` : `—— 第 ${nightNumber} 天 ——`, 'sys');
   enterStep();
+  // 夜晚降临 / 天亮：给所有视角一个过渡提示
+  if(nextPhaseName === 'night'){
+    showPhaseNotice({
+      icon: '🌙',
+      title: `第 ${nightNumber} 夜`,
+      desc: '夜幕降临，生化体开始行动……',
+      tone: 'night',
+    });
+  } else {
+    showPhaseNotice({
+      icon: '🌅',
+      title: '天亮了',
+      desc: `第 ${nightNumber} 天 · 昨夜已结算，进入白天讨论。`,
+      tone: 'dawn',
+    });
+  }
 }
 
 function enterStep(){
@@ -1730,6 +1799,8 @@ function resetGame(){
   clearVote();
   if(exileNotice && exileNotice.timer) clearTimeout(exileNotice.timer);
   exileNotice = null;
+  if(phaseNotice && phaseNotice.timer) clearTimeout(phaseNotice.timer);
+  phaseNotice = null;
   players = dealRoles();
   logs = [];
   over = false;
@@ -2052,6 +2123,42 @@ function dismissExileNotice(){
   renderAll();
 }
 
+/* ---------- 阶段提示弹窗（夜晚降临 / 天亮） ---------- */
+let phaseNotice = null; // { icon, title, desc, tone, timer }
+
+function showPhaseNotice(notice){
+  if(phaseNotice && phaseNotice.timer) clearTimeout(phaseNotice.timer);
+  phaseNotice = notice;
+  phaseNotice.timer = setTimeout(function(){ dismissPhaseNotice(); }, 4500);
+  renderAll();
+}
+
+function dismissPhaseNotice(){
+  if(phaseNotice && phaseNotice.timer) clearTimeout(phaseNotice.timer);
+  phaseNotice = null;
+  renderAll();
+}
+
+function renderPhaseNotice(){
+  const mask = $('#phaseMask');
+  const card = $('#phaseCard');
+  const icon = $('#phaseIcon');
+  const title = $('#phaseTitle');
+  const desc = $('#phaseDesc');
+  if(!mask || !card || !title) return;
+
+  if(!phaseNotice){
+    mask.hidden = true;
+    return;
+  }
+
+  mask.hidden = false;
+  card.className = `phase-card ${phaseNotice.tone || ''}`;
+  if(icon) icon.textContent = phaseNotice.icon;
+  title.textContent = phaseNotice.title;
+  if(desc) desc.textContent = phaseNotice.desc;
+}
+
 function renderExileNotice(){
   const mask = $('#exileMask');
   const card = $('#exileCard');
@@ -2091,6 +2198,7 @@ function renderAll(){
   renderFeed();
   renderRevealModal();
   renderExileNotice();
+  renderPhaseNotice();
 }
 
 function init(){
@@ -2099,9 +2207,11 @@ function init(){
   const modalOk = $('#modalOk');
   const dockToggle = $('#dockToggle');
   const exileMask = $('#exileMask');
+  const phaseMask = $('#phaseMask');
   if(modalOk) modalOk.addEventListener('click', closeReveal);
   if(dockToggle) dockToggle.addEventListener('click', toggleDock);
   if(exileMask) exileMask.addEventListener('click', dismissExileNotice);
+  if(phaseMask) phaseMask.addEventListener('click', dismissPhaseNotice);
   if(sendBtn) sendBtn.addEventListener('click', sendChat);
   if(chatInput){
     chatInput.addEventListener('keydown', e => {
