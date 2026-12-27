@@ -474,6 +474,26 @@
   }
   .role-tab.bio-tab.active{ background: var(--danger); border-color: var(--danger); color: #fff; }
 
+  /* 视角栏收起 / 展开 */
+  .dock-actions{ display: flex; align-items: center; gap: 8px; }
+  .dock-toggle{
+    appearance: none;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+    background: #fff;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 2px 10px;
+    cursor: pointer;
+    transition: color .15s, border-color .15s, background .15s;
+    flex: 0 0 auto;
+  }
+  .dock-toggle:hover{ color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+  .debug-dock.collapsed .role-tabs{ display: none; }
+  body.dock-collapsed .app{ padding-bottom: 96px; }
+
   /* ========== 行动面板 ========== */
   .step-card{
     border: 1px solid var(--border);
@@ -589,6 +609,7 @@
       text-align: center;
     }
     .role-tab .dot{ display: none; }
+    body.dock-collapsed .app{ padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   }
 </style>
 </head>
@@ -693,7 +714,10 @@
       <span>切换玩家视角</span>
       <span class="switch-hint">每个玩家独立入口</span>
     </div>
-    <div style="font-size:11px; color:var(--muted);">当前：<span id="dockCurrentRole" style="color:var(--text); font-weight:600;">上帝视角（旁观）</span></div>
+    <div class="dock-actions">
+      <span style="font-size:11px; color:var(--muted);">当前：<span id="dockCurrentRole" style="color:var(--text); font-weight:600;">上帝视角（旁观）</span></span>
+      <button class="dock-toggle" id="dockToggle" type="button" aria-expanded="true">收起</button>
+    </div>
   </div>
   <div class="role-tabs" id="roleTabs"></div>
 </div>
@@ -1238,6 +1262,29 @@ function renderRoleTabs(){
   });
 }
 
+/* ---------- 视角栏收起 / 展开 ---------- */
+let dockCollapsed = false;
+
+function applyDockState(){
+  const dock = $('.debug-dock');
+  const btn = $('#dockToggle');
+  if(dock){
+    if(dockCollapsed) dock.classList.add('collapsed');
+    else dock.classList.remove('collapsed');
+  }
+  if(btn){
+    btn.textContent = dockCollapsed ? '展开' : '收起';
+    btn.setAttribute('aria-expanded', dockCollapsed ? 'false' : 'true');
+  }
+  if(dockCollapsed) document.body.classList.add('dock-collapsed');
+  else document.body.classList.remove('dock-collapsed');
+}
+
+function toggleDock(){
+  dockCollapsed = !dockCollapsed;
+  applyDockState();
+}
+
 /* ============================================================
    八、回合引擎：夜间行动队列 → 结算 → 白天自爆/投票
    ============================================================ */
@@ -1628,10 +1675,9 @@ function renderActionPanel(){
         <div class="step-title">${winner === 'bio' ? '🧬 生化阵营胜利' : '🛡️ 好人阵营胜利'}</div>
         <div class="step-desc">${endReason}</div>
       </div>
-      <div class="btn-row">
-        <button class="action-btn primary" id="btnRestart">重新开局</button>
-      </div>`;
-    $('#btnRestart').addEventListener('click', resetGame);
+      ${isGodView() ? '<div class="btn-row"><button class="action-btn primary" id="btnRestart">重新开局</button></div>' : ''}`;
+    const restartBtn = $('#btnRestart');
+    if(restartBtn) restartBtn.addEventListener('click', resetGame);
     return;
   }
 
@@ -1650,12 +1696,7 @@ function renderActionPanel(){
       <div class="step-card waiting">
         <div class="step-title">等待中</div>
         <div class="step-desc">${step.wait || `${step.title}……`}</div>
-      </div>
-      <div class="btn-row">
-        <button class="action-btn" id="btnRestart">重新开局</button>
       </div>`;
-    const restartBtn = $('#btnRestart');
-    if(restartBtn) restartBtn.addEventListener('click', resetGame);
     return;
   }
 
@@ -1693,7 +1734,10 @@ function renderActionPanel(){
   }
   html += `</div></div>`;
 
-  html += `<div class="btn-row"><button class="action-btn" id="btnRestart">重新开局</button></div>`;
+  // 重新开局只对上帝视角开放
+  if(isGodView()){
+    html += `<div class="btn-row"><button class="action-btn" id="btnRestart">重新开局</button></div>`;
+  }
 
   box.innerHTML = html;
 
@@ -1744,7 +1788,9 @@ function init(){
   const sendBtn = $('#chatSend');
   const chatInput = $('#chatText');
   const modalOk = $('#modalOk');
+  const dockToggle = $('#dockToggle');
   if(modalOk) modalOk.addEventListener('click', closeReveal);
+  if(dockToggle) dockToggle.addEventListener('click', toggleDock);
   if(sendBtn) sendBtn.addEventListener('click', sendChat);
   if(chatInput){
     chatInput.addEventListener('keydown', e => {
@@ -1754,6 +1800,7 @@ function init(){
       }
     });
   }
+  applyDockState();
   resetGame();
 }
 
