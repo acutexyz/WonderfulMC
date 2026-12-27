@@ -338,7 +338,15 @@
   .log-item.danger{ border-left-color: var(--danger); }
   .log-item.ok{ border-left-color: var(--ok); }
   .log-item .time{ color: var(--muted); font-size: 11px; margin-right: 6px; }
-  .log-item.chat{ border-left-color: #7c3aed; background: #f5f3ff; }
+  .log-item.chat{
+    border-left-color: #7c3aed;
+    background: #f5f3ff;
+    /* 时间 + N号（身份） + 内容 排成一句，最多两行 */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .log-item.chat b{ color: #5b21b6; }
   .log-item .lock{
     margin-left: 6px;
@@ -351,7 +359,7 @@
   }
 
   /* ========== 聊天框（玩家视角） ========== */
-  .chat{
+  #chatBox{
     max-height: 260px;
     overflow-y: auto;
     display: flex;
@@ -378,7 +386,15 @@
     border-radius: 10px;
   }
   .chat-meta{ font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
-  .chat-text{ color: #0f172a; line-height: 1.5; word-break: break-word; }
+  .chat-text{
+    color: #0f172a;
+    line-height: 1.5;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .chat-sys{ flex: 0 0 auto; text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
   .chat-input{ display: flex; gap: 8px; margin-top: 10px; }
   .chat-input input{
@@ -770,7 +786,7 @@
       <div class="log" id="logBox"></div>
       <div class="chat" id="chatBox" hidden></div>
       <div class="chat-input" id="chatInputRow" hidden>
-        <input id="chatText" type="text" maxlength="120" placeholder="以当前视角发言…" autocomplete="off">
+        <input id="chatText" type="text" maxlength="50" placeholder="以当前视角发言…" autocomplete="off">
         <button class="action-btn primary" id="chatSend">发送</button>
       </div>
 
@@ -856,17 +872,17 @@ const ROLES = [
 
 // 身份牌库：11 张牌，开局随机发给 11 名玩家（每次重开重新洗牌）
 const PLAYER_SETUP = [
-  { id: 1,  name: '玩家1',  role: 'mother',     alive: true, infected: false },
-  { id: 2,  name: '玩家2',  role: 'bioBody',    alive: true, infected: false },
-  { id: 3,  name: '玩家3',  role: 'doctor',     alive: true, infected: false },
-  { id: 4,  name: '玩家4',  role: 'apprentice', alive: true, infected: false },
-  { id: 5,  name: '玩家5',  role: 'apprentice', alive: true, infected: false },
-  { id: 6,  name: '玩家6',  role: 'medic',      alive: true, infected: false },
-  { id: 7,  name: '玩家7',  role: 'police',     alive: true, infected: false },
-  { id: 8,  name: '玩家8',  role: 'captain',    alive: true, infected: false },
-  { id: 9,  name: '玩家9',  role: 'sailor',     alive: true, infected: false },
-  { id: 10, name: '玩家10', role: 'sailor',     alive: true, infected: false },
-  { id: 11, name: '玩家11', role: 'sailor',     alive: true, infected: false },
+  { id: 1,  name: '1号',  role: 'mother',     alive: true, infected: false },
+  { id: 2,  name: '2号',  role: 'bioBody',    alive: true, infected: false },
+  { id: 3,  name: '3号',  role: 'doctor',     alive: true, infected: false },
+  { id: 4,  name: '4号',  role: 'apprentice', alive: true, infected: false },
+  { id: 5,  name: '5号',  role: 'apprentice', alive: true, infected: false },
+  { id: 6,  name: '6号',  role: 'medic',      alive: true, infected: false },
+  { id: 7,  name: '7号',  role: 'police',     alive: true, infected: false },
+  { id: 8,  name: '8号',  role: 'captain',    alive: true, infected: false },
+  { id: 9,  name: '9号',  role: 'sailor',     alive: true, infected: false },
+  { id: 10, name: '10号', role: 'sailor',     alive: true, infected: false },
+  { id: 11, name: '11号', role: 'sailor',     alive: true, infected: false },
 ];
 
 let players = PLAYER_SETUP.map(clonePlayer);
@@ -892,6 +908,16 @@ function clonePlayer(p){
 
 function pad2(n){
   return (n < 10 ? '0' : '') + n;
+}
+
+// 简易转义：聊天内容由玩家输入，避免破坏标签结构
+function esc(s){
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function roleMeta(roleId){
@@ -966,7 +992,8 @@ function addLog(text, type = 'sys', vis = 'public'){
 
 function addChat(speakerId, text){
   const speaker = byId(speakerId);
-  const msg = String(text || '').trim();
+  // 单人发言上限 50 字符（输入框也做了 maxlength 限制）
+  const msg = String(text || '').trim().slice(0, 50);
   if(!speaker || !msg) return;
   logs.push({
     kind: 'chat', t: nowText(), text: msg, type: 'chat',
@@ -994,7 +1021,12 @@ function renderFeed(){
     inputRow.hidden = true;
     logBox.innerHTML = visible.map(l => {
       if(l.kind === 'chat'){
-        return `<div class="log-item chat"><span class="time">${l.t}</span><b>${l.speaker}</b>：${l.text}</div>`;
+        // 上帝视角：时间 + N号（身份） + 内容，固定一行
+        const sp = byId(l.speakerId);
+        const roleName = sp ? roleMeta(sp.role).name : '';
+        const label = roleName ? `${l.speaker}（${roleName}）` : l.speaker;
+        const full = `${l.t} ${label} ${l.text}`;
+        return `<div class="log-item chat" title="${esc(full)}"><span class="time">${l.t}</span> <b>${label}</b> ${esc(l.text)}</div>`;
       }
       const lock = l.vis === 'public'
         ? ''
@@ -1011,13 +1043,13 @@ function renderFeed(){
         const mine = l.speakerId === me.id ? 'mine' : '';
         return `<div class="chat-msg ${mine}">
           <div class="chat-meta">${l.speaker} · ${l.t}</div>
-          <div class="chat-text">${l.text}</div>
+          <div class="chat-text" title="${esc(l.text)}">${esc(l.text)}</div>
         </div>`;
       }
       if(l.vis !== 'public'){
         return `<div class="chat-msg private">
           <div class="chat-meta">🔒 仅你可见 · ${l.t}</div>
-          <div class="chat-text">${l.text}</div>
+          <div class="chat-text" title="${esc(l.text)}">${esc(l.text)}</div>
         </div>`;
       }
       return `<div class="chat-sys">${l.t} · ${l.text}</div>`;
