@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>生化感染 · 推理游戏框架</title>
+<style>
+  /* ========== 亮色主题变量 ========== */
+  :root{
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --panel-2: #f0f3f7;
+    --border: #dfe5ec;
+    --border-strong: #c5d0dc;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: rgba(37,99,235,.10);
+    --accent-border: rgba(37,99,235,.45);
+    --danger: #dc2626;
+    --danger-soft: rgba(220,38,38,.08);
+    --ok: #16a34a;
+    --ok-soft: rgba(22,163,74,.08);
+    --warn: #b45309;
+    --warn-soft: rgba(180,83,9,.10);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  *{ box-sizing: border-box; }
+
+  /* hidden 属性需要压过 .log / .chat 的 display:flex */
+  [hidden]{ display: none !important; }
+
+  body{
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  /* ========== 布局 ========== */
+  .app{
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px 18px 170px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  header.topbar{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 2px;
+  }
+  .brand{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: .2px;
+    color: #0f172a;
+  }
+  .brand-dot{
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+  }
+  .brand small{
+    font-weight: 400;
+    color: var(--muted);
+    font-size: 12px;
+    margin-left: 4px;
+  }
+
+  .phase-pill{
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 5px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  /* ========== 角色身份卡 ========== */
+  .identity-card{
+    align-self: flex-end;
+    width: min(100%, 340px);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(15,23,42,.06);
+    position: relative;
+    overflow: hidden;
+  }
+  .identity-label{
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .identity-name{
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.15;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #0f172a;
+  }
+  .identity-name .role-icon{ font-size: 26px; }
+  .identity-sub{
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tag{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .tag.role-tag{ border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+  .tag.good{ border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+  .tag.bio{ border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+  .tag.infected{ border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+
+  /* ========== 主面板网格 ========== */
+  .main-grid{
+    display: grid;
+    grid-template-columns: 1.15fr .85fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 860px){
+    .main-grid{ grid-template-columns: 1fr; }
+  }
+
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: 0 1px 6px rgba(15,23,42,.04);
+  }
+  .panel h2{
+    margin: 0 0 12px;
+    font-size: 14px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel h2 .mini{
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--muted);
+    text-transform: none;
+  }
+
+  /* ========== 玩家列表 ========== */
+  .player-list{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+  }
+  .player{
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: var(--radius-sm);
+    padding: 10px 10px 8px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+    position: relative;
+    min-height: 70px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .player:hover{ border-color: var(--border-strong); background: #f8fafc; }
+
+  /* “你”的高亮：加粗蓝色边框 */
+  .player.self{
+    border: 2px solid var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+  }
+  .player.self::before{
+    content: "你";
+    position: absolute;
+    top: -8px;
+    right: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    line-height: 1.5;
+  }
+
+  .player.selected{
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .player.dead{
+    opacity: .5;
+    filter: grayscale(.4);
+  }
+  .player .pname{
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #0f172a;
+  }
+  .player .pname .status-dot{
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--ok);
+    flex: 0 0 auto;
+  }
+  .player.dead .pname .status-dot{ background: #94a3b8; }
+  .player.infected .pname .status-dot{ background: var(--warn); }
+  .player .prole{
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .player .badges{
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .badge{
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: #fff;
+  }
+  .badge.bio{ border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+  .badge.inf{ border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+  .badge.self-badge{ border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  /* ========== 角色视图 ========== */
+  .role-view{
+    min-height: 210px;
+  }
+  .role-view .empty-hint{
+    color: var(--muted);
+    font-size: 13px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+    text-align: center;
+    background: var(--panel-2);
+  }
+  .info-row{
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px dashed var(--border);
+    font-size: 13px;
+  }
+  .info-row:last-child{ border-bottom: none; }
+  .info-row .k{ color: var(--muted); }
+  .info-row .v{ font-weight: 600; text-align: right; color: #0f172a; }
+
+  .action-btn{
+    appearance: none;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .action-btn:hover{ border-color: var(--accent); background: var(--accent-soft); }
+  .action-btn.primary{ background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .action-btn.primary:hover{ filter: brightness(1.08); }
+  .action-btn.danger{ border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+  .action-btn:disabled{ opacity: .4; cursor: not-allowed; }
+
+  .btn-row{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* ========== 日志 ========== */
+  .log{
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  .log-item{
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+    border-left: 3px solid var(--border);
+    color: #334155;
+  }
+  .log-item.sys{ border-left-color: var(--accent); }
+  .log-item.warn{ border-left-color: var(--warn); }
+  .log-item.danger{ border-left-color: var(--danger); }
+  .log-item.ok{ border-left-color: var(--ok); }
+  .log-item .time{ color: var(--muted); font-size: 11px; margin-right: 6px; }
+  .log-item.chat{ border-left-color: #7c3aed; background: #f5f3ff; }
+  .log-item.chat b{ color: #5b21b6; }
+  .log-item .lock{
+    margin-left: 6px;
+    font-size: 10px;
+    color: var(--muted);
+    border: 1px dashed var(--border-strong);
+    border-radius: 999px;
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+
+  /* ========== 聊天框（玩家视角） ========== */
+  .chat{
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  .chat-msg{
+    flex: 0 0 auto;
+    padding: 7px 10px;
+    border-radius: 10px 10px 10px 2px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+  }
+  .chat-msg.mine{
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    border-radius: 10px 10px 2px 10px;
+    align-self: flex-end;
+  }
+  .chat-msg.private{
+    background: var(--warn-soft);
+    border-color: var(--warn);
+    border-radius: 10px;
+  }
+  .chat-meta{ font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+  .chat-text{ color: #0f172a; line-height: 1.5; word-break: break-word; }
+  .chat-sys{ flex: 0 0 auto; text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
+  .chat-input{ display: flex; gap: 8px; margin-top: 10px; }
+  .chat-input input{
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    outline: none;
+  }
+  .chat-input input:focus{ border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .chat-input input:disabled{ background: var(--panel-2); color: var(--muted); }
+
+  /* ========== 底部角色切换栏 ========== */
+  .debug-dock{
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 24px), 960px);
+    background: rgba(255,255,255,.95);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 8px 10px;
+    box-shadow: 0 8px 30px rgba(15,23,42,.10);
+    z-index: 50;
+  }
+  .dock-top{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 0 4px;
+  }
+  .dock-title{
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dock-title .switch-hint{
+    font-size: 11px;
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .role-tabs{
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .role-tab{
+    font-family: inherit;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.3;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all .15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .role-tab:hover{ color: var(--text); border-color: var(--border-strong); background: #fff; }
+  .role-tab.active{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+  .role-tab .dot{
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor;
+    opacity: .7;
+    flex: 0 0 auto;
+  }
+  .role-tab.bio-tab.active{ background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  /* ========== 行动面板 ========== */
+  .step-card{
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+  }
+  .step-card.over{ border-color: var(--danger); background: var(--danger-soft); }
+  .step-card.over.good-win{ border-color: var(--ok); background: var(--ok-soft); }
+  .step-card.waiting{ border-style: dashed; background: #fff; }
+  .step-card.waiting .step-title{ color: var(--muted); }
+  .step-title{
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .step-desc{ font-size: 12.5px; color: var(--muted); margin-top: 5px; line-height: 1.6; }
+  .step-actor{ font-size: 12px; color: var(--accent); margin-top: 7px; }
+  .step-empty{ font-size: 12px; color: var(--warn); margin-top: 8px; }
+  .target-list{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .target-chip{
+    appearance: none;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .target-chip:hover{ border-color: var(--border-strong); }
+  .target-chip.selected{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  /* ========== 查验结果弹窗 ========== */
+  .modal-mask{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: rgba(15,23,42,.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 200;
+  }
+  .modal{
+    width: min(340px, 100%);
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 20px 50px rgba(15,23,42,.25);
+    text-align: center;
+  }
+  .modal-title{ font-size: 12px; letter-spacing: 2px; color: var(--muted); }
+  .modal-target{ font-size: 13px; color: var(--text); margin-top: 10px; }
+  .modal-result{ font-size: 26px; font-weight: 800; margin-top: 8px; }
+  .modal-result.good{ color: var(--ok); }
+  .modal-result.bad{ color: var(--danger); }
+  .modal .action-btn{ width: 100%; margin-top: 18px; }
+
+  .player.pickable{ border-color: var(--accent-border); }
+  .player.picked{ outline: 2px solid var(--ok); outline-offset: 2px; }
+
+  .rules{ margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .rules summary{ cursor: pointer; color: var(--text); font-weight: 600; }
+  .rules ul{ margin: 8px 0 0; padding-left: 18px; line-height: 1.85; }
+
+  @media (max-width: 720px){
+    .role-tabs{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .app{ padding-bottom: 195px; }
+  }
+
+  @media (max-width: 560px){
+    .identity-card{ align-self: stretch; width: 100%; }
+    .identity-name{ font-size: 24px; }
+    .app{ padding-bottom: calc(215px + env(safe-area-inset-bottom, 0px)); }
+
+    /* 手机端底部视角栏：贴底铺满、4 列 3 行，文字折行不截断 */
+    .debug-dock{
+      left: 0;
+      right: 0;
+      bottom: 0;
+      transform: none;
+      width: 100%;
+      border-radius: 16px 16px 0 0;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    }
+    .dock-top{ flex-wrap: wrap; gap: 4px 10px; }
+    .dock-title .switch-hint{ display: none; }
+    .role-tabs{ grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .role-tab{
+      white-space: normal;
+      padding: 5px 4px;
+      min-height: 38px;
+      font-size: 11px;
+      line-height: 1.25;
+      text-align: center;
+    }
+    .role-tab .dot{ display: none; }
+  }
+</style>
+</head>
+<body>
+<noscript>
+  <div style="margin:12px; padding:12px; border:1px solid #dc2626; border-radius:10px; background:#fee2e2; color:#7f1d1d; font-size:14px;">
+    当前环境未执行 JavaScript，请用手机浏览器（Safari / Chrome）打开本页面。
+  </div>
+</noscript>
+<div class="app">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      生化感染 <small>原型框架 v0.4</small>
+    </div>
+    <div class="phase-pill" id="phasePill">夜晚 · 第 1 夜</div>
+  </header>
+
+  <!-- 右上角身份卡 -->
+  <section class="identity-card" aria-label="当前角色身份">
+    <div class="identity-label">你是</div>
+    <div class="identity-name">
+      <span class="role-icon" id="idIcon">🧬</span>
+      <span id="idName">生化母体</span>
+    </div>
+    <div class="identity-sub" id="idSub">
+      <span class="tag role-tag" id="idRoleTag">生化阵营</span>
+      <span class="tag" id="idStatusTag">存活</span>
+    </div>
+  </section>
+
+  <!-- 主内容 -->
+  <main class="main-grid">
+
+    <!-- 左：玩家列表 + 角色视图 -->
+    <section class="panel">
+      <h2>
+        场上玩家
+        <span class="mini" id="playerCountHint">共 11 人 · 存活 11</span>
+      </h2>
+      <div class="player-list" id="playerList"></div>
+
+      <h2 style="margin-top:18px;">
+        当前角色视图
+        <span class="mini">每个玩家独立视角</span>
+      </h2>
+      <div class="role-view" id="roleView">
+        <div class="empty-hint">点击场上玩家或底部标签，查看该视角下的信息。</div>
+      </div>
+    </section>
+
+    <!-- 右：日志（上帝视角）/ 聊天框（玩家视角） + 行动面板 -->
+    <section class="panel">
+      <h2>
+        <span id="feedTitle">事件日志</span>
+        <span class="mini" id="logCount">0 条</span>
+      </h2>
+      <div class="log" id="logBox"></div>
+      <div class="chat" id="chatBox" hidden></div>
+      <div class="chat-input" id="chatInputRow" hidden>
+        <input id="chatText" type="text" maxlength="120" placeholder="以当前视角发言…" autocomplete="off">
+        <button class="action-btn primary" id="chatSend">发送</button>
+      </div>
+
+      <h2 style="margin-top:16px;">
+        行动面板
+        <span class="mini" id="actionHint">准备中</span>
+      </h2>
+      <div class="action-panel" id="actionPanel"></div>
+
+      <details class="rules">
+        <summary>规则速查</summary>
+        <ul>
+          <li>夜序：博士定学徒 → 母体/生化体选定感染 → 医生疫苗 → 结算 → 学徒查验。</li>
+          <li>感染在夜晚结算时生效，当夜被感染者当晚仍保留技能。</li>
+          <li>被感染者当夜起失去原技能，转入生化阵营，但不知晓生化核心。</li>
+          <li>博士免疫感染；疫苗只能治愈“此前”的感染，对生化核心无效。</li>
+          <li>母体白天可自爆，与 1 人同归于尽；白天投票放逐 1 人，可弃票。</li>
+          <li>生化胜：博士与船长均出局，或除博士外好人全被感染；好人胜：生化成员全部出局。</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+</div>
+
+<!-- 查验结果弹窗 -->
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal">
+    <div class="modal-title">查验结果</div>
+    <div class="modal-target" id="modalTarget"></div>
+    <div class="modal-result" id="modalResult"></div>
+    <button class="action-btn primary" id="modalOk">确认</button>
+  </div>
+</div>
+
+<!-- 底部角色切换栏：按玩家实例排列 -->
+<div class="debug-dock" role="navigation" aria-label="玩家视角切换">
+  <div class="dock-top">
+    <div class="dock-title">
+      <span>切换玩家视角</span>
+      <span class="switch-hint">每个玩家独立入口</span>
+    </div>
+    <div style="font-size:11px; color:var(--muted);">当前：<span id="dockCurrentRole" style="color:var(--text); font-weight:600;">上帝视角（旁观）</span></div>
+  </div>
+  <div class="role-tabs" id="roleTabs"></div>
+</div>
+
+<script>
+/* ============================================================
+   一、角色数据模型
+   ============================================================ */
+
+const ROLES = [
+  { id: 'mother',    name: '生化母体', icon: '🧬', faction: 'bio',  desc: '每晚感染1人；白天可自爆带走1人，同归于尽。' },
+  { id: 'bioBody',   name: '生化体',   icon: '🦠', faction: 'bio',  desc: '每晚感染1人；与母体/感染者共同扩张。' },
+  { id: 'doctor',    name: '博士',     icon: '🔬', faction: 'good', desc: '不会被感染；第一晚选2学徒；每晚疫苗1人。' },
+  { id: 'apprentice',name: '学徒',     icon: '📋', faction: 'good', desc: '每晚查看1人是否被感染；博士死亡后失能。' },
+  { id: 'medic',     name: '医生',     icon: '💉', faction: 'good', desc: '每晚疫苗1人，把感染者变回健康。' },
+  { id: 'police',    name: '警察/骑士',icon: '🛡️', faction: 'good', desc: '能力待定义。' },
+  { id: 'captain',   name: '船长',     icon: '⚓', faction: 'good', desc: '晚上看到特殊身份举手名单，但不知道谁具体是什么。' },
+  { id: 'sailor',    name: '水手',     icon: '⛵', faction: 'good', desc: '平民，提供人数和投票。' },
+];
+
+// 身份牌库：11 张牌，开局随机发给 11 名玩家（每次重开重新洗牌）
+const PLAYER_SETUP = [
+  { id: 1,  name: '玩家1',  role: 'mother',     alive: true, infected: false },
+  { id: 2,  name: '玩家2',  role: 'bioBody',    alive: true, infected: false },
+  { id: 3,  name: '玩家3',  role: 'doctor',     alive: true, infected: false },
+  { id: 4,  name: '玩家4',  role: 'apprentice', alive: true, infected: false },
+  { id: 5,  name: '玩家5',  role: 'apprentice', alive: true, infected: false },
+  { id: 6,  name: '玩家6',  role: 'medic',      alive: true, infected: false },
+  { id: 7,  name: '玩家7',  role: 'police',     alive: true, infected: false },
+  { id: 8,  name: '玩家8',  role: 'captain',    alive: true, infected: false },
+  { id: 9,  name: '玩家9',  role: 'sailor',     alive: true, infected: false },
+  { id: 10, name: '玩家10', role: 'sailor',     alive: true, infected: false },
+  { id: 11, name: '玩家11', role: 'sailor',     alive: true, infected: false },
+];
+
+let players = PLAYER_SETUP.map(clonePlayer);
+
+// 当前视角玩家 ID：0 = 上帝视角（旁观，可见全部私有信息）
+let currentPlayerId = 0;
+let selectedPlayerId = null;
+let phase = 'night';
+let nightNumber = 1;
+let logs = [];
+
+/* ============================================================
+   二、工具函数
+   ============================================================ */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.prototype.slice.call(root.querySelectorAll(sel));
+
+// 不用对象展开语法（ES2018），兼容较老的手机浏览器
+function clonePlayer(p){
+  return Object.assign({}, p);
+}
+
+function pad2(n){
+  return (n < 10 ? '0' : '') + n;
+}
+
+function roleMeta(roleId){
+  return ROLES.find(r => r.id === roleId) || { name: roleId, icon: '❓', faction: 'unknown', desc: '' };
+}
+
+function roleLabel(roleId){
+  return roleMeta(roleId).name;
+}
+
+function isBioPlayer(p){
+  return p.role === 'mother' || p.role === 'bioBody' || p.infected;
+}
+
+function isCore(p){
+  return p.role === 'mother' || p.role === 'bioBody';
+}
+
+// 当前视角能否知道 p 是生化核心：本人 / 生化核心互知 / 上帝
+function knowsCore(p){
+  if(isGodView()) return true;
+  const me = currentPlayer();
+  if(!me) return true;
+  if(me.id === p.id) return true;
+  return isCore(me) && isCore(p);
+}
+
+// 当前视角能否知道 p 已被感染：本人 / 生化核心 / 医生（未被感染时）/ 上帝
+function knowsInfection(p){
+  if(isGodView()) return true;
+  const me = currentPlayer();
+  if(!me) return true;
+  if(me.id === p.id) return true;
+  if(isCore(me)) return true;
+  return me.role === 'medic' && !me.infected;
+}
+
+function alivePlayers(){
+  return players.filter(p => p.alive);
+}
+
+function bioAliveCount(){
+  return alivePlayers().filter(p => isBioPlayer(p) && p.role !== 'doctor').length;
+}
+
+function currentPlayer(){
+  return players.find(p => p.id === currentPlayerId) || null;
+}
+
+function byId(id){
+  return players.find(p => p.id === id) || null;
+}
+
+function isGodView(){
+  return currentPlayerId === 0;
+}
+
+/* ============================================================
+   三、信息流：上帝视角=事件日志，玩家视角=聊天框
+   ============================================================ */
+
+function nowText(){
+  const now = new Date();
+  return pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+}
+
+// vis = 'public' 或某个玩家 id（仅该玩家可见）
+function addLog(text, type = 'sys', vis = 'public'){
+  logs.push({ kind: 'sys', t: nowText(), text, type, vis });
+  renderFeed();
+}
+
+function addChat(speakerId, text){
+  const speaker = byId(speakerId);
+  const msg = String(text || '').trim();
+  if(!speaker || !msg) return;
+  logs.push({
+    kind: 'chat', t: nowText(), text: msg, type: 'chat',
+    vis: 'public', speakerId, speaker: speaker.name,
+  });
+  renderFeed();
+}
+
+function renderFeed(){
+  const me = currentPlayer();
+  const logBox = $('#logBox');
+  const chatBox = $('#chatBox');
+  const inputRow = $('#chatInputRow');
+  const title = $('#feedTitle');
+  const countEl = $('#logCount');
+  if(!logBox || !chatBox || !inputRow) return;
+
+  const visible = logs.filter(l => l.vis === 'public' || isGodView() || l.vis === currentPlayerId);
+
+  if(isGodView()){
+    // 上帝视角：完整事件日志，包含所有人的聊天与私有信息
+    if(title) title.textContent = '事件日志';
+    logBox.hidden = false;
+    chatBox.hidden = true;
+    inputRow.hidden = true;
+    logBox.innerHTML = visible.map(l => {
+      if(l.kind === 'chat'){
+        return `<div class="log-item chat"><span class="time">${l.t}</span><b>${l.speaker}</b>：${l.text}</div>`;
+      }
+      const lock = l.vis === 'public'
+        ? ''
+        : `<span class="lock">🔒 仅${(byId(l.vis) || {}).name || '本人'}可见</span>`;
+      return `<div class="log-item ${l.type}"><span class="time">${l.t}</span>${l.text}${lock}</div>`;
+    }).join('');
+  } else {
+    // 玩家视角：聊天框，只显示本人可见的信息
+    if(title) title.textContent = '聊天框';
+    logBox.hidden = true;
+    chatBox.hidden = false;
+    chatBox.innerHTML = visible.map(l => {
+      if(l.kind === 'chat'){
+        const mine = l.speakerId === me.id ? 'mine' : '';
+        return `<div class="chat-msg ${mine}">
+          <div class="chat-meta">${l.speaker} · ${l.t}</div>
+          <div class="chat-text">${l.text}</div>
+        </div>`;
+      }
+      if(l.vis !== 'public'){
+        return `<div class="chat-msg private">
+          <div class="chat-meta">🔒 仅你可见 · ${l.t}</div>
+          <div class="chat-text">${l.text}</div>
+        </div>`;
+      }
+      return `<div class="chat-sys">${l.t} · ${l.text}</div>`;
+    }).join('');
+
+    inputRow.hidden = !me.alive;
+    const input = $('#chatText');
+    if(input) input.placeholder = `以 ${me.name} 的身份发言…`;
+  }
+
+  if(countEl) countEl.textContent = `${visible.length} 条`;
+
+  // 日志自下而上追加，渲染后滚到底部
+  const activeBox = isGodView() ? logBox : chatBox;
+  activeBox.scrollTop = activeBox.scrollHeight;
+}
+
+function sendChat(){
+  const me = currentPlayer();
+  if(!me || !me.alive || over) return;
+  const input = $('#chatText');
+  if(!input) return;
+  const text = input.value.trim();
+  if(!text) return;
+  addChat(me.id, text);
+  input.value = '';
+  input.focus();
+}
+
+/* ============================================================
+   四、身份卡渲染
+   ============================================================ */
+
+function renderIdentityCard(){
+  const me = currentPlayer();
+
+  const roleEl = $('#idName');
+  const iconEl = $('#idIcon');
+  const roleTag = $('#idRoleTag');
+  const statusTag = $('#idStatusTag');
+  const dockCurrent = $('#dockCurrentRole');
+
+  if(!me){
+    if(roleEl) roleEl.textContent = '上帝视角';
+    if(iconEl) iconEl.textContent = '👁';
+    if(roleTag){ roleTag.textContent = '旁观者'; roleTag.className = 'tag role-tag'; }
+    if(statusTag){ statusTag.textContent = '全局信息可见'; statusTag.className = 'tag'; }
+    if(dockCurrent) dockCurrent.textContent = '上帝视角（旁观）';
+    return;
+  }
+
+  const role = roleMeta(me.role);
+
+  if(roleEl) roleEl.textContent = role.name;
+  if(iconEl) iconEl.textContent = role.icon;
+
+  if(roleTag){
+    roleTag.textContent = role.faction === 'bio' ? '生化阵营' : '好人阵营';
+    roleTag.className = 'tag ' + (role.faction === 'bio' ? 'bio' : 'good');
+  }
+  if(statusTag){
+    if(!me.alive) statusTag.textContent = '已出局';
+    else if(me.infected && me.role !== 'doctor') statusTag.textContent = '已感染 · 生化';
+    else statusTag.textContent = '存活';
+    statusTag.className = 'tag ' + (!me.alive ? '' : (me.infected ? 'infected' : ''));
+  }
+
+  if(dockCurrent) dockCurrent.textContent = `${me.name}（${role.name}）`;
+}
+
+/* ============================================================
+   五、玩家列表渲染
+   ============================================================ */
+
+function renderPlayerList(){
+  const list = $('#playerList');
+  if(!list) return;
+
+  const me = currentPlayer();
+  const meRole = me ? me.role : 'god';
+  const step = currentStep();
+  const pickMode = !!(step && canActNow() && step.kind !== 'auto' && step.filter);
+  const needPick = pickMode ? pickSel.length : 0;
+
+  list.innerHTML = players.map(p => {
+    const core = isCore(p);
+    const isSelf = p.id === currentPlayerId;
+    const pickable = pickMode && step.filter(p);
+    const picked = pickMode && pickSel.indexOf(p.id) >= 0;
+    const showCore = core && knowsCore(p);
+    const showInf = p.infected && knowsInfection(p);
+
+    const cls = [
+      'player',
+      isSelf ? 'self' : '',
+      selectedPlayerId === p.id ? 'selected' : '',
+      !p.alive ? 'dead' : '',
+      showInf && p.alive ? 'infected' : '',
+      pickable ? 'pickable' : '',
+      picked ? 'picked' : '',
+    ].filter(Boolean).join(' ');
+
+    const badges = [];
+    if(isSelf) badges.push('<span class="badge self-badge">你</span>');
+    if(showCore && p.alive) badges.push('<span class="badge bio">生化</span>');
+    if(showInf && p.alive) badges.push('<span class="badge inf">感染</span>');
+    if(picked) badges.push('<span class="badge self-badge">已选</span>');
+
+    // 视角信息：上帝视角可见全部身份；本人可见自己；生化核心互知
+    let roleText = '';
+    if(meRole === 'god'){
+      roleText = roleLabel(p.role);
+    } else if(isSelf){
+      roleText = roleLabel(p.role);
+    } else if(meRole === 'mother' || meRole === 'bioBody'){
+      // 生化核心互知
+      if(p.role === 'mother' || p.role === 'bioBody') roleText = roleLabel(p.role);
+      else roleText = p.alive ? '存活' : '出局';
+    } else if(meRole === 'captain'){
+      // 船长知道特殊身份举手名单，但不知道具体对应
+      const specialRoles = ['doctor','apprentice','medic','police','captain'];
+      if(specialRoles.indexOf(p.role) >= 0) roleText = '特殊身份';
+      else roleText = p.alive ? '存活' : '出局';
+    } else {
+      roleText = p.alive ? '存活' : '出局';
+    }
+
+    return `
+      <div class="${cls}" data-player-id="${p.id}">
+        <div>
+          <div class="pname">
+            <span class="status-dot"></span>${p.name}
+          </div>
+          <div class="prole">${roleText}</div>
+        </div>
+        <div class="badges">${badges.join('')}</div>
+      </div>
+    `;
+  }).join('');
+
+  $$('.player', list).forEach(el => {
+    el.addEventListener('click', () => {
+      togglePick(Number(el.dataset.playerId));
+    });
+  });
+
+  const hint = $('#playerCountHint');
+  if(hint){
+    const alive = alivePlayers().length;
+    const pickText = pickMode ? ` · 本步已选 ${needPick}` : '';
+    hint.textContent = `共 ${players.length} 人 · 存活 ${alive}${pickText}`;
+  }
+}
+
+/* ============================================================
+   六、角色视图（按当前视角玩家渲染）
+   ============================================================ */
+
+function renderRoleView(){
+  const box = $('#roleView');
+  if(!box) return;
+
+  const me = currentPlayer();
+  const selected = players.find(p => p.id === selectedPlayerId);
+
+  let html = '';
+
+  if(!me){
+    const living = alivePlayers();
+    const step = currentStep();
+    html += `
+      <div class="info-row"><span class="k">阶段</span><span class="v">${phase === 'night' ? '夜晚' : '白天'} · 第 ${nightNumber} ${phase === 'night' ? '夜' : '天'}</span></div>
+      <div class="info-row"><span class="k">存活 / 总人数</span><span class="v">${living.length} / ${players.length}</span></div>
+      <div class="info-row"><span class="k">生化成员（存活）</span><span class="v">${living.filter(isBioPlayer).map(p => p.name).join('、') || '无'}</span></div>
+      <div class="info-row"><span class="k">已感染（普通）</span><span class="v">${living.filter(p => p.infected).map(p => p.name).join('、') || '无'}</span></div>
+      <div class="info-row"><span class="k">今晚待生效感染</span><span class="v">${pendingInfectNames() || '无'}</span></div>
+      <div class="info-row"><span class="k">当前步骤</span><span class="v">${over ? '本局已结束' : (step ? step.title : '—')}</span></div>
+    `;
+    if(selected){
+      html += `
+        <div class="info-row" style="margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
+          <span class="k">选中玩家</span>
+          <span class="v">${selected.name} · ${roleLabel(selected.role)}</span>
+        </div>
+        <div class="info-row">
+          <span class="k">状态</span>
+          <span class="v">${selected.alive ? '存活' : '已出局'} · ${selected.infected ? '已感染' : '健康'}</span>
+        </div>
+      `;
+    }
+    box.innerHTML = html;
+    return;
+  }
+
+  const role = roleMeta(me.role);
+
+  html += `
+    <div class="info-row">
+      <span class="k">当前视角</span>
+      <span class="v">${me.name} · ${role.icon} ${role.name}</span>
+    </div>
+    <div class="info-row">
+      <span class="k">阵营</span>
+      <span class="v">${role.faction === 'bio' ? '生化阵营' : '好人阵营'}</span>
+    </div>
+    <div class="info-row">
+      <span class="k">能力说明</span>
+      <span class="v" style="font-weight:400; max-width:70%;">${role.desc}</span>
+    </div>
+    <div class="info-row">
+      <span class="k">存活 / 感染</span>
+      <span class="v">${me.alive ? '存活' : '已出局'} · ${me.infected ? '已感染' : '健康'}</span>
+    </div>
+  `;
+
+  // 按当前视角角色分支
+  if(me.role === 'mother' || me.role === 'bioBody'){
+    html += `
+      <div class="info-row">
+        <span class="k">生化核心互知</span>
+        <span class="v">${players.filter(p => (p.role === 'mother' || p.role === 'bioBody') && p.alive).map(p => p.name).join('、') || '无'}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">当前存活生化数</span>
+        <span class="v">${bioAliveCount()}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">普通感染者是否知晓核心</span>
+        <span class="v" style="font-weight:400;">待确认</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'doctor'){
+    html += `
+      <div class="info-row">
+        <span class="k">免疫感染</span>
+        <span class="v">✅ 是</span>
+      </div>
+      <div class="info-row">
+        <span class="k">学徒</span>
+        <span class="v">${players.filter(p => p.role === 'apprentice').map(p => p.name).join('、') || '未选择'}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">学徒查验结果</span>
+        <span class="v" style="font-weight:400; color:var(--muted);">博士不可见</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'apprentice'){
+    html += `
+      <div class="info-row">
+        <span class="k">博士存活</span>
+        <span class="v">${players.some(p => p.role === 'doctor' && p.alive) ? '✅ 存活，能力有效' : '❌ 已死亡，查验失效'}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">查验能力</span>
+        <span class="v" style="font-weight:400;">每晚查看1人是否被感染</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'medic'){
+    html += `
+      <div class="info-row">
+        <span class="k">疫苗能力</span>
+        <span class="v" style="font-weight:400;">每晚把1人从“已感染”变回健康；对生化核心无效</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'captain'){
+    const specials = players.filter(p =>
+      ['doctor','apprentice','medic','police','captain'].indexOf(p.role) >= 0 && p.alive
+    );
+    html += `
+      <div class="info-row">
+        <span class="k">举手名单（存活）</span>
+        <span class="v" style="font-weight:400;">${specials.map(p => p.name).join('、') || '无'}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">信息限制</span>
+        <span class="v" style="font-weight:400;">知道这些人是特殊身份，但不知道谁具体是什么</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'police'){
+    html += `
+      <div class="info-row">
+        <span class="k">能力</span>
+        <span class="v" style="font-weight:400; color:var(--warn);">待定义</span>
+      </div>
+    `;
+  }
+
+  if(me.role === 'sailor'){
+    html += `
+      <div class="info-row">
+        <span class="k">能力</span>
+        <span class="v" style="font-weight:400;">无夜间技能，白天投票</span>
+      </div>
+    `;
+  }
+
+  // 选中玩家信息
+  if(selected){
+    html += `
+      <div class="info-row" style="margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
+        <span class="k">选中玩家</span>
+        <span class="v">${selected.name}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">存活状态</span>
+        <span class="v">${selected.alive ? '存活' : '已出局'}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">感染状态</span>
+        <span class="v">${knowsInfection(selected) ? (selected.infected ? '已感染' : '健康') : '未知'}</span>
+      </div>
+    `;
+  }
+
+  box.innerHTML = html;
+}
+
+/* ============================================================
+   七、底部玩家视角切换标签（按玩家实例）
+   ============================================================ */
+
+function renderRoleTabs(){
+  const tabs = $('#roleTabs');
+  if(!tabs) return;
+
+  tabs.innerHTML = `
+    <button class="role-tab ${currentPlayerId === 0 ? 'active' : ''}" data-player-id="0">
+      <span class="dot"></span>👁 上帝
+    </button>
+  ` + players.map(p => {
+    const role = roleMeta(p.role);
+    const active = p.id === currentPlayerId ? 'active' : '';
+    const factionClass = role.faction === 'bio' ? 'bio-tab' : '';
+    return `
+      <button class="role-tab ${factionClass} ${active}" data-player-id="${p.id}">
+        <span class="dot"></span>${p.name} · ${role.name}
+      </button>
+    `;
+  }).join('');
+
+  $$('.role-tab', tabs).forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentPlayerId = Number(btn.dataset.playerId);
+      selectedPlayerId = null;
+      // 注意：不写入日志（删除切换视角的日志）
+      renderAll();
+    });
+  });
+}
+
+/* ============================================================
+   八、回合引擎：夜间行动队列 → 结算 → 白天自爆/投票
+   ============================================================ */
+
+let queue = [];          // 当前阶段的步骤队列
+let stepIndex = 0;       // 当前步骤下标
+let pickSel = [];        // 当前步骤已选目标
+let nightInfects = [];   // 当夜已锁定、待结算的感染目标
+let revealResult = null; // 查验结果弹窗（仅行动者与上帝可见）
+let over = false;
+let winner = null;
+let endReason = '';
+
+function ableActor(roleId){
+  return alivePlayers().find(p => p.role === roleId && !p.infected) || null;
+}
+
+// 可被感染的对象：存活、非生化、博士免疫
+function infectable(p){
+  return p.alive && !isBioPlayer(p) && p.role !== 'doctor';
+}
+
+function pendingInfectNames(){
+  return nightInfects.map(id => (byId(id) || {}).name).filter(Boolean).join('、');
+}
+
+function currentStep(){
+  if(over) return null;
+  return queue[stepIndex] || null;
+}
+
+// 当前视角是否有权操作本步：上帝视角保留主持权限，玩家只能操作自己的步骤
+function canActNow(){
+  const step = currentStep();
+  if(!step) return false;
+  if(isGodView()) return true;
+  return step.actorId === currentPlayerId;
+}
+
+/* ---------- 夜晚步骤 ---------- */
+function buildNightQueue(){
+  const q = [];
+  const doctor = ableActor('doctor');
+
+  if(doctor && nightNumber === 1){
+    q.push({
+      key: 'appoint', kind: 'appoint', count: 2, actorId: doctor.id,
+      title: '博士 · 指定学徒',
+      desc: '从存活的水手中任命 2 名学徒；学徒每夜可查验 1 人。',
+      wait: '博士正在指定学徒……',
+      filter: p => p.alive && !isBioPlayer(p) && (p.role === 'sailor' || p.role === 'apprentice'),
+      apply: ids => {
+        players.forEach(p => {
+          if(p.role === 'apprentice' && ids.indexOf(p.id) < 0) p.role = 'sailor';
+          if(ids.indexOf(p.id) >= 0) p.role = 'apprentice';
+        });
+        addLog(`【博士】任命 ${ids.map(id => byId(id).name).join('、')} 为学徒。`, 'sys', doctor.id);
+      },
+    });
+  }
+
+  alivePlayers()
+    .filter(p => p.role === 'mother' || p.role === 'bioBody')
+    .forEach(core => {
+      q.push({
+        key: 'infect-' + core.id, kind: 'target', count: 1, actorId: core.id,
+        title: `${roleLabel(core.role)} · 感染`,
+        desc: '选择 1 名存活好人，感染在夜晚结算时生效。',
+        wait: `${roleLabel(core.role)}正在选择感染目标……`,
+        filter: p => infectable(p) && nightInfects.indexOf(p.id) < 0,
+        apply: ids => {
+          nightInfects.push(ids[0]);
+          addLog(`【夜间】你锁定了感染目标：${byId(ids[0]).name}。`, 'danger', core.id);
+        },
+      });
+    });
+
+  const medic = ableActor('medic');
+  if(medic){
+    q.push({
+      key: 'vaccine', kind: 'target', count: 1, actorId: medic.id, optional: true,
+      title: '医生 · 疫苗',
+      desc: '治愈 1 名已感染玩家（对生化核心无效）。只能治此前的感染，无法预防当夜感染。',
+      wait: '医生正在决定是否使用疫苗……',
+      filter: p => p.alive && p.infected && p.role !== 'mother' && p.role !== 'bioBody',
+      apply: ids => {
+        const t = byId(ids[0]);
+        t.infected = false;
+        addLog(`【疫苗】你治愈了 ${t.name}，其恢复健康。`, 'ok', medic.id);
+        if(t.id !== medic.id){
+          addLog('【疫苗】你被治愈，感染症状消失。', 'ok', t.id);
+        }
+      },
+    });
+  }
+
+  q.push({
+    key: 'resolve', kind: 'auto',
+    title: '夜晚结算',
+    desc: '当夜锁定的感染在此生效，被感染者转入生化阵营。',
+    wait: '夜晚正在结算……',
+    apply: resolveNight,
+  });
+
+  const doctorAlive = players.some(p => p.alive && p.role === 'doctor');
+  if(doctorAlive){
+    alivePlayers()
+      .filter(p => p.role === 'apprentice' && !p.infected)
+      .forEach(app => {
+        q.push({
+          key: 'check-' + app.id, kind: 'target', count: 1, actorId: app.id,
+          title: `学徒 · ${app.name} 查验`,
+          desc: '查看 1 名存活玩家是否已被感染。',
+          wait: '学徒正在查验……',
+          hideTargetState: true,
+          filter: p => p.alive,
+          apply: ids => {
+            const t = byId(ids[0]);
+            const bad = t.infected;
+            addLog(`【查验】${t.name} ${bad ? '已被感染' : '目前健康'}。`, 'warn', app.id);
+            revealResult = {
+              viewerId: app.id,
+              target: t.name,
+              text: bad ? '坏人' : '好人',
+              tone: bad ? 'bad' : 'good',
+            };
+          },
+        });
+      });
+  }
+
+  q.push({
+    key: 'dawn', kind: 'auto',
+    title: '天亮',
+    desc: '统计场上局势，进入白天。',
+    wait: '天亮了，正在统计场上局势……',
+    apply: () => addLog(
+      `【天亮】存活 ${alivePlayers().length} 人 · 已感染 ${alivePlayers().filter(p => p.infected).length} 人。`,
+      'sys'
+    ),
+  });
+
+  return q;
+}
+
+function resolveNight(){
+  if(!nightInfects.length){
+    addLog('【结算】今夜无人被感染。', 'sys');
+    return;
+  }
+  const targets = nightInfects.map(id => byId(id)).filter(Boolean);
+  targets.forEach(t => { t.infected = true; });
+
+  const names = targets.map(t => t.name).join('、');
+  // 公开只播报症状人数，不点名
+  addLog(`【结算】清晨有 ${targets.length} 人出现感染症状。`, 'danger');
+  // 感染者本人知情
+  targets.forEach(t => {
+    addLog('【感染】你已被感染，转入生化阵营；次夜起失去原技能。', 'danger', t.id);
+  });
+  // 生化核心知情
+  players.filter(p => p.alive && isCore(p)).forEach(core => {
+    addLog(`【感染】今晚的感染已生效：${names}。`, 'danger', core.id);
+  });
+
+  nightInfects = [];
+}
+
+/* ---------- 白天步骤 ---------- */
+function buildDayQueue(){
+  const q = [{
+    key: 'discuss', kind: 'auto',
+    title: '白天 · 讨论',
+    desc: '全场公开讨论，交换查验与站边信息。',
+    wait: '白天讨论进行中……',
+    apply: () => addLog('【讨论】进入白天发言阶段。', 'sys'),
+  }];
+
+  const mother = alivePlayers().find(p => p.role === 'mother');
+  if(mother){
+    q.push({
+      key: 'boom', kind: 'target', count: 1, actorId: mother.id, optional: true,
+      title: '生化母体 · 自爆',
+      desc: '白天可自爆，与 1 名玩家同归于尽；跳过后本步无动作。',
+      wait: '生化母体正在决定是否自爆……',
+      filter: p => p.alive && p.id !== mother.id,
+      apply: ids => {
+        const t = byId(ids[0]);
+        mother.alive = false;
+        t.alive = false;
+        addLog(`【自爆】${mother.name} 自爆，${t.name}（${roleLabel(t.role)}）被一并带走。`, 'danger');
+      },
+    });
+  }
+
+  q.push({
+    key: 'vote', kind: 'target', count: 1, optional: true,
+    title: '投票放逐',
+    desc: '选择 1 名玩家放逐出局；弃票则无人出局。',
+    wait: '投票放逐正在进行，等待公布结果……',
+    filter: p => p.alive,
+    apply: ids => {
+      const t = byId(ids[0]);
+      t.alive = false;
+      addLog(`【放逐】${t.name} 被投票放逐，身份：${roleLabel(t.role)}。`, 'danger');
+    },
+  });
+
+  return q;
+}
+
+/* ---------- 阶段控制 ---------- */
+function renderPhasePill(){
+  const pill = $('#phasePill');
+  if(!pill) return;
+  if(over){
+    pill.textContent = winner === 'bio' ? '本局结束 · 生化胜' : '本局结束 · 好人胜';
+    return;
+  }
+  pill.textContent = phase === 'night' ? `夜晚 · 第 ${nightNumber} 夜` : `白天 · 第 ${nightNumber} 天`;
+}
+
+function startPhase(nextPhaseName){
+  phase = nextPhaseName;
+  queue = nextPhaseName === 'night' ? buildNightQueue() : buildDayQueue();
+  stepIndex = 0;
+  nightInfects = [];
+  addLog(nextPhaseName === 'night' ? `—— 第 ${nightNumber} 夜 ——` : `—— 第 ${nightNumber} 天 ——`, 'sys');
+  enterStep();
+}
+
+function enterStep(){
+  pickSel = [];
+  const step = currentStep();
+  if(step && step.kind === 'appoint'){
+    pickSel = players.filter(p => p.role === 'apprentice' && p.alive).map(p => p.id);
+  }
+  renderAll();
+}
+
+function nextStep(){
+  if(over) return;
+  revealResult = null;
+  stepIndex++;
+  if(stepIndex >= queue.length){
+    if(phase === 'night'){
+      startPhase('day');
+    } else {
+      nightNumber++;
+      startPhase('night');
+    }
+    return;
+  }
+  enterStep();
+}
+
+function commitStep(){
+  const step = currentStep();
+  if(!step) return;
+
+  if(step.kind === 'auto'){
+    step.apply();
+    if(checkWin()){ renderAll(); return; }
+    nextStep();
+    return;
+  }
+
+  if(step.count && pickSel.length !== step.count) return;
+  step.apply(pickSel.slice());
+  const ended = checkWin();
+  if(revealResult || ended){ renderAll(); return; }
+  nextStep();
+}
+
+// 关闭查验结果弹窗，推进到下一步
+function closeReveal(){
+  if(!revealResult) return;
+  revealResult = null;
+  if(checkWin()){ renderAll(); return; }
+  nextStep();
+}
+
+function skipStep(){
+  const step = currentStep();
+  if(!step) return;
+  addLog(`【跳过】${step.title}：本步不行动。`, 'warn');
+  nextStep();
+}
+
+function togglePick(id){
+  const step = canActNow() ? currentStep() : null;
+  const p = byId(id);
+  if(!p) return;
+  selectedPlayerId = id;
+
+  if(step && step.kind !== 'auto' && (!step.filter || step.filter(p))){
+    const count = step.count || 1;
+    const i = pickSel.indexOf(id);
+    if(i >= 0) pickSel.splice(i, 1);
+    else if(count === 1) pickSel = [id];
+    else if(pickSel.length < count) pickSel.push(id);
+    else { pickSel.shift(); pickSel.push(id); }
+  }
+
+  renderPlayerList();
+  renderRoleView();
+  renderActionPanel();
+}
+
+/* ---------- 胜负判定 ---------- */
+function checkWin(){
+  if(over) return true;
+
+  const living = alivePlayers();
+  const bio = living.filter(isBioPlayer);
+  if(!bio.length){ endGame('good', '生化阵营全部出局'); return true; }
+
+  const doctorAlive = living.some(p => p.role === 'doctor');
+  const captainAlive = living.some(p => p.role === 'captain');
+  if(!doctorAlive && !captainAlive){ endGame('bio', '博士与船长均已出局'); return true; }
+
+  const freeGood = living.filter(p => !isBioPlayer(p));
+  if(freeGood.length === 1 && freeGood[0].role === 'doctor'){
+    endGame('bio', '除博士外所有存活好人已被感染');
+    return true;
+  }
+  return false;
+}
+
+function endGame(side, reason){
+  over = true;
+  winner = side;
+  endReason = reason;
+  addLog(`游戏结束：${side === 'bio' ? '🧬 生化阵营胜利' : '🛡️ 好人阵营胜利'} — ${reason}。`,
+    side === 'bio' ? 'danger' : 'ok');
+}
+
+function shuffle(list){
+  const a = list.slice();
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// 开局随机分发身份：洗牌后按玩家顺序发牌
+function dealRoles(){
+  const deck = shuffle(PLAYER_SETUP.map(p => p.role));
+  return PLAYER_SETUP.map((p, i) => {
+    const copy = clonePlayer(p);
+    copy.role = deck[i];
+    return copy;
+  });
+}
+
+function resetGame(){
+  players = dealRoles();
+  logs = [];
+  over = false;
+  winner = null;
+  endReason = '';
+  nightNumber = 1;
+  currentPlayerId = 0;
+  selectedPlayerId = null;
+  queue = [];
+  stepIndex = 0;
+  pickSel = [];
+  nightInfects = [];
+  revealResult = null;
+  addLog('新的一局开始，身份已随机分发。', 'sys');
+  startPhase('night');
+}
+
+/* ============================================================
+   九、行动面板
+   ============================================================ */
+
+function renderActionPanel(){
+  const box = $('#actionPanel');
+  if(!box) return;
+  const hint = $('#actionHint');
+
+  if(over){
+    if(hint) hint.textContent = '本局结束';
+    box.innerHTML = `
+      <div class="step-card over ${winner === 'good' ? 'good-win' : ''}">
+        <div class="step-title">${winner === 'bio' ? '🧬 生化阵营胜利' : '🛡️ 好人阵营胜利'}</div>
+        <div class="step-desc">${endReason}</div>
+      </div>
+      <div class="btn-row">
+        <button class="action-btn primary" id="btnRestart">重新开局</button>
+      </div>`;
+    $('#btnRestart').addEventListener('click', resetGame);
+    return;
+  }
+
+  const step = currentStep();
+  if(!step){
+    if(hint) hint.textContent = '—';
+    box.innerHTML = '';
+    return;
+  }
+
+  if(hint) hint.textContent = `步骤 ${stepIndex + 1} / ${queue.length}`;
+
+  // 行动面板绑定视角：只有行动者（或上帝视角）能操作本步
+  if(!canActNow()){
+    box.innerHTML = `
+      <div class="step-card waiting">
+        <div class="step-title">等待中</div>
+        <div class="step-desc">${step.wait || `${step.title}……`}</div>
+      </div>
+      <div class="btn-row">
+        <button class="action-btn" id="btnRestart">重新开局</button>
+      </div>`;
+    const restartBtn = $('#btnRestart');
+    if(restartBtn) restartBtn.addEventListener('click', resetGame);
+    return;
+  }
+
+  const actor = step.actorId ? byId(step.actorId) : null;
+  const targets = step.filter ? alivePlayers().filter(step.filter) : [];
+  const need = step.count || 0;
+  const ready = step.kind === 'auto' || need === 0 || pickSel.length === need;
+
+  let html = `
+    <div class="step-card">
+      <div class="step-title">${step.title}</div>
+      <div class="step-desc">${step.desc}</div>
+      ${actor ? `<div class="step-actor">行动者：${actor.name} · ${roleLabel(actor.role)}</div>` : ''}`;
+
+  if(targets.length){
+    html += `<div class="target-list">` + targets.map(p => `
+      <button class="target-chip ${pickSel.indexOf(p.id) >= 0 ? 'selected' : ''}" data-pick="${p.id}">
+        ${p.name}${p.infected && knowsInfection(p) && !step.hideTargetState ? ' · 已感染' : ''}
+      </button>`).join('') + `</div>`;
+  } else if(step.kind !== 'auto'){
+    html += `<div class="step-empty">当前没有可选目标，可直接跳过本步。</div>`;
+  }
+
+  html += `<div class="btn-row">`;
+  if(step.kind === 'auto'){
+    html += `<button class="action-btn primary" data-act="commit">继续</button>`;
+  } else {
+    const label = need > 1
+      ? `确认（已选 ${pickSel.length}/${need}）`
+      : (pickSel.length ? `确认：${byId(pickSel[0]).name}` : '确认');
+    html += `<button class="action-btn primary" data-act="commit" ${ready ? '' : 'disabled'}>${label}</button>`;
+    if(step.optional || !targets.length){
+      html += `<button class="action-btn" data-act="skip">跳过</button>`;
+    }
+  }
+  html += `</div></div>`;
+
+  html += `<div class="btn-row"><button class="action-btn" id="btnRestart">重新开局</button></div>`;
+
+  box.innerHTML = html;
+
+  $$('.target-chip', box).forEach(btn => {
+    btn.addEventListener('click', () => togglePick(Number(btn.dataset.pick)));
+  });
+  const commitBtn = $('[data-act="commit"]', box);
+  if(commitBtn) commitBtn.addEventListener('click', commitStep);
+  const skipBtn = $('[data-act="skip"]', box);
+  if(skipBtn) skipBtn.addEventListener('click', skipStep);
+  const restartBtn = $('#btnRestart');
+  if(restartBtn) restartBtn.addEventListener('click', resetGame);
+}
+
+/* ============================================================
+   十、统一渲染与初始化
+   ============================================================ */
+
+// 查验结果弹窗：只有行动者本人与上帝视角能看到
+function renderRevealModal(){
+  const mask = $('#modalMask');
+  if(!mask) return;
+  const visible = !!revealResult && (isGodView() || revealResult.viewerId === currentPlayerId);
+  mask.hidden = !visible;
+  if(!visible) return;
+
+  const targetEl = $('#modalTarget');
+  const resultEl = $('#modalResult');
+  if(targetEl) targetEl.textContent = `查验对象：${revealResult.target}`;
+  if(resultEl){
+    resultEl.textContent = revealResult.text;
+    resultEl.className = `modal-result ${revealResult.tone}`;
+  }
+}
+
+function renderAll(){
+  renderIdentityCard();
+  renderPlayerList();
+  renderRoleView();
+  renderRoleTabs();
+  renderPhasePill();
+  renderActionPanel();
+  renderFeed();
+  renderRevealModal();
+}
+
+function init(){
+  const sendBtn = $('#chatSend');
+  const chatInput = $('#chatText');
+  const modalOk = $('#modalOk');
+  if(modalOk) modalOk.addEventListener('click', closeReveal);
+  if(sendBtn) sendBtn.addEventListener('click', sendChat);
+  if(chatInput){
+    chatInput.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        sendChat();
+      }
+    });
+  }
+  resetGame();
+}
+
+if(document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>
